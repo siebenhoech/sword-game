@@ -195,9 +195,10 @@
   }
 
   // ── Physics-based swing state ─────────────────────────────────────────────
-  const SPRING_K      = 0.004;
-  const DAMPING_PER_SEC = 0.02;  // velocity fraction remaining after 1 full second
-  const REST_ANGLE    = 0.25;
+  const SPRING_K        = 0.012; // stronger snap-back to target
+  const DAMPING_PER_SEC = 0.0001; // velocity decays to ~0 in ~300ms
+  const REST_ANGLE      = 0.25;
+  const VEL_DEAD_ZONE   = 0.05;  // px/ms — ignore jitter below this
 
   let currentAngle = REST_ANGLE;
   let angleVel     = 0;
@@ -211,14 +212,19 @@
     lastTime = timestamp;
 
     // ── Mouse velocity → target angle ─────────────────────────────────────
-    const rawVelX = accumulatedDX;
+    const rawVelX = accumulatedDX / Math.max(dt, 1);
     accumulatedDX = 0;
-    smoothVelX = smoothVelX * 0.95 + rawVelX * 0.05;
+    const TC = 80; // smoothing time-constant in ms
+    const alpha = 1 - Math.exp(-dt / TC);
+    smoothVelX = smoothVelX + alpha * (rawVelX - smoothVelX);
 
-    let targetAngle = Math.max(-1.2, Math.min(1.2, smoothVelX * 0.04));
+    // Apply dead zone: treat tiny jitter as zero
+    const effectiveVelX = Math.abs(smoothVelX) < VEL_DEAD_ZONE ? 0 : smoothVelX;
+
+    let targetAngle = Math.max(-1.2, Math.min(1.2, effectiveVelX * 0.3));
 
     // Blend toward rest angle only when clearly still
-    const restBlend = Math.max(0, 1 - Math.abs(smoothVelX) / 3);
+    const restBlend = Math.max(0, 1 - Math.abs(effectiveVelX) / 0.15);
     targetAngle = targetAngle * (1 - restBlend) + REST_ANGLE * restBlend;
 
     // ── Spring physics (frame-rate independent damping) ───────────────────
