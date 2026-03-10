@@ -65,6 +65,7 @@
   const SW = 12;   // sprite width
   const SH = 50;   // sprite height
   const SCALE = 3;
+  const PIVOT_Y = 44 * SCALE; // grip centre in screen pixels from sprite top
 
   const offscreen = document.createElement('canvas');
   offscreen.width = SW;
@@ -190,15 +191,39 @@
     }
   }
 
-  // ── Tilt angle for style ──────────────────────────────────────────────────
-  const TILT_ANGLE = 15 * (Math.PI / 180); // 15 degrees in radians
+  // ── Physics-based swing state ─────────────────────────────────────────────
+  const SPRING_K = 0.012;
+  const DAMPING  = 0.78;
+  const REST_ANGLE = 0.25; // ~15°, the original resting tilt
+
+  let currentAngle = REST_ANGLE;
+  let angleVel     = 0;
+  let smoothVelX   = 0;
+  let prevMouseX   = mouseX;
 
   // ── Main render loop ──────────────────────────────────────────────────────
   let lastTime = 0;
 
   function render(timestamp) {
-    const dt = timestamp - lastTime;
+    const dt = Math.min(timestamp - lastTime, 50);
     lastTime = timestamp;
+
+    // ── Mouse velocity → target angle ─────────────────────────────────────
+    const rawVelX = mouseX - prevMouseX;
+    prevMouseX = mouseX;
+    smoothVelX = smoothVelX * 0.75 + rawVelX * 0.25;
+
+    let targetAngle = Math.max(-1.2, Math.min(1.2, smoothVelX * 0.04));
+
+    // Blend toward rest angle when nearly still
+    const restBlend = Math.max(0, 1 - Math.abs(smoothVelX));
+    targetAngle = targetAngle * (1 - restBlend) + REST_ANGLE * restBlend;
+
+    // ── Spring physics ────────────────────────────────────────────────────
+    angleVel += (targetAngle - currentAngle) * SPRING_K * dt;
+    angleVel *= DAMPING;
+    currentAngle += angleVel * dt;
+    currentAngle = Math.max(-1.4, Math.min(1.4, currentAngle));
 
     // Advance shimmer
     shimmerPos = (shimmerPos + dt / SHIMMER_DURATION) % 1;
@@ -220,7 +245,7 @@
     // ── Draw scaled sword centred on mouse ────────────────────────────────
     ctx.save();
     ctx.translate(mouseX, mouseY);
-    ctx.rotate(TILT_ANGLE);
+    ctx.rotate(currentAngle);
 
     // Disable smoothing so pixels stay crisp at 3×
     ctx.imageSmoothingEnabled = false;
@@ -232,7 +257,7 @@
     ctx.drawImage(
       offscreen,
       0, 0, SW, SH,
-      -drawW / 2, -drawH / 2,
+      -drawW / 2, -PIVOT_Y,
       drawW, drawH
     );
 

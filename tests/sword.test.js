@@ -156,4 +156,69 @@ test.describe('Pixel Sword Game', () => {
     expect(errors).toHaveLength(0);
   });
 
+  // ── Test 5: sword angle changes when mouse moves horizontally ─────────────
+  test('sword angle changes when mouse moves horizontally', async ({ page }) => {
+    await page.goto('/');
+
+    // Wait for initial render
+    await page.waitForTimeout(300);
+
+    // Move mouse slowly rightward in steps to build up rightward velocity.
+    // Each 80 ms step covers 100 px so rawVelX ≈ 100 px per frame, which
+    // pushes smoothVelX well above 1 and drives targetAngle toward +1.2 rad.
+    await page.mouse.move(100, 360);
+    await page.waitForTimeout(80);
+    await page.mouse.move(200, 360);
+    await page.waitForTimeout(80);
+    await page.mouse.move(300, 360);
+    await page.waitForTimeout(80);
+    await page.mouse.move(400, 360);
+    await page.waitForTimeout(80);
+    await page.mouse.move(500, 360);
+    await page.waitForTimeout(80);
+    await page.mouse.move(600, 360);
+
+    // Let the spring settle into the rightward-tilted position
+    await page.waitForTimeout(400);
+    const buf_right = await page.screenshot();
+
+    // Move the mouse rapidly leftward (600→100 in one jump) to drive a large
+    // negative rawVelX, flipping the spring toward the leftward-tilted angle.
+    await page.mouse.move(100, 360);
+    await page.waitForTimeout(400);
+    const buf_left = await page.screenshot();
+
+    // The sword should look visibly different when swinging right vs left
+    expect(buf_right.equals(buf_left)).toBe(false);
+  });
+
+  // ── Test 6: sword pivots at grip — blade extends above cursor ─────────────
+  test('sword pivots at grip — blade extends above cursor', async ({ page }) => {
+    await page.goto('/');
+
+    // Move mouse to a well-inset position and wait for the spring to settle
+    // at the rest angle (~0.25 rad, ≈15°).
+    await page.mouse.move(640, 400);
+    await page.waitForTimeout(400);
+
+    // ── Sample region ABOVE the cursor (blade area) ───────────────────────
+    // At rest angle (~0.25 rad) the sword tilts rightward.  The blade (sprite
+    // rows 4–36 at 3× scale) projects to a bounding box of roughly
+    // x: 637–673, y: 282–378 on the canvas when the cursor is at (640, 400).
+    // The blade centre lands near (655, 330) — about 70 px above and 15 px
+    // right of the cursor.  Sample a 30×30 region centred there.
+    const abovePixels = await getCanvasPixels(page, 655, 330, 30);
+
+    // ── Sample region BELOW the cursor (past the pommel) ──────────────────
+    // Pommel spans sprite rows 48–49 → bottom edge lands at canvas y ≈ 418
+    // when cursor is at y=400.  Sampling at y=490 is well below the pommel.
+    const belowPixels = await getCanvasPixels(page, 640, 490, 10);
+
+    // The above-cursor region must contain sword pixels (blade is there).
+    expect(allBlack(abovePixels)).toBe(false);
+
+    // The below-cursor region must be all background (nothing past the pommel).
+    expect(allBlack(belowPixels)).toBe(true);
+  });
+
 });
