@@ -16,9 +16,12 @@
   let mouseX = window.innerWidth / 2;
   let mouseY = window.innerHeight / 2;
 
+  let accumulatedDX = 0;
+
   document.addEventListener('mousemove', function (e) {
     mouseX = e.clientX;
     mouseY = e.clientY;
+    accumulatedDX += e.movementX;
   });
 
   // ── Star field (fixed decorative background dots) ─────────────────────────
@@ -192,14 +195,13 @@
   }
 
   // ── Physics-based swing state ─────────────────────────────────────────────
-  const SPRING_K = 0.012;
-  const DAMPING  = 0.78;
-  const REST_ANGLE = 0.25; // ~15°, the original resting tilt
+  const SPRING_K      = 0.004;
+  const DAMPING_PER_SEC = 0.02;  // velocity fraction remaining after 1 full second
+  const REST_ANGLE    = 0.25;
 
   let currentAngle = REST_ANGLE;
   let angleVel     = 0;
   let smoothVelX   = 0;
-  let prevMouseX   = mouseX;
 
   // ── Main render loop ──────────────────────────────────────────────────────
   let lastTime = 0;
@@ -209,19 +211,19 @@
     lastTime = timestamp;
 
     // ── Mouse velocity → target angle ─────────────────────────────────────
-    const rawVelX = mouseX - prevMouseX;
-    prevMouseX = mouseX;
-    smoothVelX = smoothVelX * 0.75 + rawVelX * 0.25;
+    const rawVelX = accumulatedDX;
+    accumulatedDX = 0;
+    smoothVelX = smoothVelX * 0.95 + rawVelX * 0.05;
 
     let targetAngle = Math.max(-1.2, Math.min(1.2, smoothVelX * 0.04));
 
-    // Blend toward rest angle when nearly still
-    const restBlend = Math.max(0, 1 - Math.abs(smoothVelX));
+    // Blend toward rest angle only when clearly still
+    const restBlend = Math.max(0, 1 - Math.abs(smoothVelX) / 3);
     targetAngle = targetAngle * (1 - restBlend) + REST_ANGLE * restBlend;
 
-    // ── Spring physics ────────────────────────────────────────────────────
+    // ── Spring physics (frame-rate independent damping) ───────────────────
     angleVel += (targetAngle - currentAngle) * SPRING_K * dt;
-    angleVel *= DAMPING;
+    angleVel *= Math.pow(DAMPING_PER_SEC, dt / 1000);
     currentAngle += angleVel * dt;
     currentAngle = Math.max(-1.4, Math.min(1.4, currentAngle));
 
